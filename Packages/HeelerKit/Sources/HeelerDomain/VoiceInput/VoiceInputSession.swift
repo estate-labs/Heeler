@@ -337,8 +337,8 @@ package final class ComposerVoiceInput {
 @MainActor
 @Observable
 package final class VoiceInputSession {
-    /// About two minutes of speech; the WAV stays under 4 MB.
-    package static let maximumDuration: TimeInterval = 120
+    /// Effectively unlimited dictation (60 minutes) for local Parakeet voice prompts.
+    package static let maximumDuration: TimeInterval = 3600
     package static let minimumDuration: TimeInterval = 0.5
     /// How often the bar's waveform takes the microphone's level.
     package static let levelInterval: Duration = .milliseconds(70)

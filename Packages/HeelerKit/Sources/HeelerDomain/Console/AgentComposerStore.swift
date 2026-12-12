@@ -617,8 +617,6 @@ package final class AgentComposerStore: ComposerDraftOperations {
         }
         if landed.sends, let sendPolicy {
             Task { await send(policy: sendPolicy) }
-        } else if voice.streams, !landed.text.isEmpty {
-            voiceFocusRequests += 1
         }
     }
 

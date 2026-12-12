@@ -759,6 +759,9 @@ struct AgentComposerView: View {
             AgentComposerVoiceButton(voice: store.voice, tint: secondaryActionTint) {
                 let wasRecording = store.voice.isRecording
                 let wasResting = !store.voice.isBusy
+                if wasResting, isKeyboardPresented {
+                    hideKeyboard()
+                }
                 if wasRecording {
                     UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 }

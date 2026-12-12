@@ -138,7 +138,6 @@ struct ComposerLiveVoiceRecorder: View {
 
     private var canSend: Bool {
         voice.isRecording
-            && (!voice.heard.text.isEmpty || draft.contains(where: { !$0.isWhitespace }))
     }
 
     /// Shown only in an empty draft, so it never covers the user's text.

@@ -109,7 +109,7 @@ struct VoiceInputSessionTests {
         #expect(
             store.draftSelection == NSRange(location: (store.draft as NSString).length, length: 0),
             "the caret goes after all the text")
-        #expect(store.voiceFocusRequests == 1)
+        #expect(store.voiceFocusRequests == 0, "Stop leaves the keyboard down")
         #expect(!store.voice.showsRecorder)
         #expect(store.messages.isEmpty, "Stop sends nothing")
         #expect(await fixture.transcriber.requests.isEmpty, "nothing is uploaded")

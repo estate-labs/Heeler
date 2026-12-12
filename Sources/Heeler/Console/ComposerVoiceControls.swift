@@ -110,7 +110,7 @@ struct ComposerVoiceElapsed: View {
     let voice: ComposerVoiceInput
 
     var body: some View {
-        Text(verbatim: Self.format(0))
+        Text(verbatim: Self.format(600))
             .hidden()
             .overlay(alignment: .trailing) {
                 switch voice.phase {
