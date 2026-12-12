@@ -257,7 +257,7 @@ struct VoiceInputSettingsView: View {
                     get: { settings.alwaysUsesBuiltInMicrophone },
                     set: { settings.setAlwaysUsesBuiltInMicrophone($0) }))
         } footer: {
-            Text("Otherwise, connected AirPods record when they support high-quality recording.")
+            Text("Otherwise, connected AirPods or Bluetooth mics record automatically (high-quality on iOS 26+, with HFP fallback).")
         }
     }
 

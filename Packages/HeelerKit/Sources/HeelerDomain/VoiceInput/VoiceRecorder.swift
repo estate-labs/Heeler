@@ -278,13 +278,16 @@ package final class SystemVoiceRecorder: VoiceRecorder {
     }
 
     #if os(iOS)
-    /// Keeps Bluetooth and speaker output, and without the call profile's
-    /// fallback never offers a Bluetooth microphone that cannot record in
-    /// full bandwidth.
+    /// Keeps Bluetooth and speaker output, preferring full-bandwidth Bluetooth
+    /// high-quality recording on iOS 26+ while falling back to HFP so connected
+    /// AirPods/Bluetooth headsets never silently drop back to the built-in mic.
     package nonisolated static func categoryOptions(builtInMicrophone: Bool) -> AVAudioSession.CategoryOptions {
         var options: AVAudioSession.CategoryOptions = [.allowBluetoothA2DP, .defaultToSpeaker]
-        if !builtInMicrophone, #available(iOS 26.0, *) {
-            options.insert(.bluetoothHighQualityRecording)
+        if !builtInMicrophone {
+            options.insert(.allowBluetoothHFP)
+            if #available(iOS 26.0, *) {
+                options.insert(.bluetoothHighQualityRecording)
+            }
         }
         return options
     }
@@ -360,6 +363,19 @@ private final class VoiceAudioController: @unchecked Sendable {
             && outputs.allSatisfy { $0.portType == .builtInSpeaker || $0.portType == .builtInReceiver }
         return onDevice ? .voiceChat : .default
     }
+
+    private static func preferredBluetoothInput(
+        in inputs: [AVAudioSessionPortDescription]?
+    ) -> AVAudioSessionPortDescription? {
+        guard let inputs else { return nil }
+        if let hfp = inputs.first(where: { $0.portType == .bluetoothHFP }) {
+            return hfp
+        }
+        if let ble = inputs.first(where: { $0.portType == .bluetoothLE }) {
+            return ble
+        }
+        return nil
+    }
     #endif
 
     func start(
@@ -383,10 +399,11 @@ private final class VoiceAudioController: @unchecked Sendable {
                     try session.setCategory(
                         .playAndRecord, mode: Self.recordingMode(for: session),
                         options: SystemVoiceRecorder.categoryOptions(builtInMicrophone: builtInMicrophone))
-                    if builtInMicrophone || session.preferredInput != nil {
-                        try? session.setPreferredInput(
-                            builtInMicrophone
-                                ? session.availableInputs?.first { $0.portType == .builtInMic } : nil)
+                    let preferredPort: AVAudioSessionPortDescription? = builtInMicrophone
+                        ? session.availableInputs?.first { $0.portType == .builtInMic }
+                        : Self.preferredBluetoothInput(in: session.availableInputs)
+                    if preferredPort != nil || session.preferredInput != nil {
+                        try? session.setPreferredInput(preferredPort)
                     }
                     try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
                     try session.setActive(true)
