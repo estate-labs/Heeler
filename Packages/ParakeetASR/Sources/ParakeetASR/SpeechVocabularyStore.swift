@@ -143,6 +143,8 @@ public enum SpeechVocabularyStore {
             SpeechReplacementRule(id: "seed-wk-web-view", from: "wk web view", to: "WKWebView", source: "seed"),
             SpeechReplacementRule(id: "seed-duck-db", from: "duck db", to: "DuckDB", source: "seed"),
             SpeechReplacementRule(id: "seed-hyperland", from: "hyperland", to: "Hyprland", source: "seed"),
+            SpeechReplacementRule(id: "seed-and-doll", from: "and doll", to: "Amdahl", source: "seed"),
+            SpeechReplacementRule(id: "seed-am-doll", from: "am doll", to: "Amdahl", source: "seed"),
         ],
         terms: [
             SpeechVocabTerm(text: "Grok Bot", aliases: ["grockba", "grockbot", "grok bot", "grokba"], weight: 1.4, source: "seed"),
@@ -161,6 +163,7 @@ public enum SpeechVocabularyStore {
             SpeechVocabTerm(text: "home-compute", aliases: ["home compute"], weight: 1.3, source: "seed"),
             SpeechVocabTerm(text: "drbeast", aliases: ["dr beast"], weight: 1.3, source: "seed"),
             SpeechVocabTerm(text: "jflam", aliases: ["j flam"], weight: 1.3, source: "seed"),
+            SpeechVocabTerm(text: "Amdahl", aliases: ["and doll", "am doll", "amdal"], weight: 1.4, source: "seed"),
         ],
         estateTerms: []
     )
