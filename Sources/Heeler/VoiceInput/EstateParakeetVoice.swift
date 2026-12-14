@@ -108,8 +108,10 @@ actor EstateParakeetEngine {
         let result = try await manager.transcribe(samples, decoderState: &state)
         var processed = await ParakeetPostProcessor.process(asrResult: result, audioSamples: samples, applyCTCBoost: true)
         if !processed.text.isEmpty && SpeechVocabularyStore.isAutoPolishEnabled {
-            if let polished = try? await SpeechVocabularyStore.polish(text: processed.text, rawText: processed.rawText),
-               polished.changed, !polished.polished.isEmpty {
+            await MainActor.run { EstateDictationTracker.shared.isAutoPolishing = true }
+            let polished = try? await SpeechVocabularyStore.polish(text: processed.text, rawText: processed.rawText)
+            await MainActor.run { EstateDictationTracker.shared.isAutoPolishing = false }
+            if let polished, polished.changed, !polished.polished.isEmpty {
                 processed = ParakeetPostProcessResult(
                     rawText: processed.rawText,
                     text: polished.polished,
@@ -250,6 +252,7 @@ final class EstateDictationTracker {
     var lastRawText: String? = nil
     var polishUndoText: String? = nil
     var isPolishing: Bool = false
+    var isAutoPolishing: Bool = false
     var pendingSuggestions: [SpeechCorrectionSuggestion] = []
     var statusNotice: String? = nil
 

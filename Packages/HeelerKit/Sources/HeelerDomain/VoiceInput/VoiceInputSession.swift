@@ -128,6 +128,8 @@ package final class ComposerVoiceInput {
     package fileprivate(set) var heard = VoiceHeard()
     /// The draft is sent as soon as this recording's text lands.
     package fileprivate(set) var sendsWhenSettled = false
+    /// When `.transcribing` began, for showing a live ticking progress cue on long recordings.
+    package fileprivate(set) var transcribingSince: Date? = nil
     /// Send waits a moment after text lands: the text can turn Stop into
     /// Send under a finger that meant Stop.
     package private(set) var isHoldingSend = false
@@ -214,12 +216,20 @@ package final class ComposerVoiceInput {
     package func takeDraftText() -> VoiceDraftText? {
         guard let pending else { return nil }
         self.pending = nil
+        transcribingSince = nil
         phase = .idle
         heard = VoiceHeard()
         // Sending right away is what the user asked for; there is no
         // Stop-under-the-finger to guard against.
         if !pending.text.isEmpty, !pending.sends { holdSend() }
         return pending
+    }
+
+    /// Downgrades an in-flight Send back to Stop-to-draft so the user can review
+    /// the transcript instead of auto-sending once transcription finishes.
+    package func keepInDraft() {
+        guard phase == .transcribing, sendsWhenSettled else { return }
+        sendsWhenSettled = false
     }
 
     /// Drops the recording and any text still on its way: the recording
@@ -251,6 +261,7 @@ package final class ComposerVoiceInput {
         task = nil
         stopSamplingLevels()
         pending = nil
+        if phase != .transcribing { transcribingSince = nil }
         self.phase = phase
         return generation
     }
@@ -260,6 +271,7 @@ package final class ComposerVoiceInput {
         transcriber = nil
         fallback = nil
         sendsWhenSettled = false
+        transcribingSince = nil
         stopSamplingLevels()
         phase = .failed(failure)
     }
@@ -287,6 +299,7 @@ package final class ComposerVoiceInput {
         fallback = nil
         pending = VoiceDraftText(text: text, sends: sendsWhenSettled)
         sendsWhenSettled = false
+        transcribingSince = nil
         onTranscript?()
     }
 
@@ -313,6 +326,7 @@ package final class ComposerVoiceInput {
         pending = nil
         heard = VoiceHeard()
         sendsWhenSettled = false
+        transcribingSince = nil
         phase = .idle
     }
 
@@ -697,6 +711,7 @@ package final class VoiceInputSession {
         for input: ComposerVoiceInput
     ) {
         input.recording = recording
+        input.transcribingSince = now()
         let generation = input.begin(.transcribing)
         let fallback = recording.duration >= Self.minimumDuration ? input.fallback : nil
         input.task = Task { [weak self, weak input] in
@@ -744,6 +759,7 @@ package final class VoiceInputSession {
             input.fail(.notSetUp)
             return
         }
+        input.transcribingSince = now()
         let generation = input.begin(.transcribing)
         input.task = Task { [weak input] in
             let result: Result<String, any Error>

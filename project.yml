@@ -29,7 +29,8 @@ packages:
   HeelerKit:
     path: Packages/HeelerKit
   ParakeetASR:
-    path: Packages/ParakeetASR
+    url: git@github.com:estate-labs/parakeet-asr.git
+    branch: main
   # Repository-local package owning the libssh2/OpenSSL implementation and
   # checked-in native artifacts. The one SSH backend (ADR 0011).
   HeelerSSH:

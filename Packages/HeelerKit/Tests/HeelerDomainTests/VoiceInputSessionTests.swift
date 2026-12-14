@@ -136,6 +136,36 @@ struct VoiceInputSessionTests {
         #expect(store.voiceFocusRequests == 0, "Send leaves the keyboard down")
         #expect(store.draft.isEmpty)
         #expect(store.voice.phase == .idle)
+        #expect(store.voice.transcribingSince == nil)
+    }
+
+    @Test func keepInDraftDowngradesInFlightSendToDraftWithoutLosingTranscript() async throws {
+        let fixture = try makeOnDeviceFixture()
+        let finishGate = ScriptedTransportCallGate()
+        fixture.live.finishGate = finishGate
+        let store = fixture.makeStore()
+        let chat = ComposerDeliveryPolicy(
+            route: .chat, insertsIntoAttachWhenBlocked: false, outgoingText: { $0 },
+            validate: { _ in nil }, preflight: nil, verify: nil)
+
+        fixture.session.toggle(store.voice)
+        try await waitUntil("recording") { store.voice.isRecording }
+        fixture.live.finalText = "Amdahl's law limits parallel speedup."
+
+        store.sendVoice(using: fixture.session, policy: chat)
+        #expect(store.voice.phase == .transcribing)
+        #expect(store.voice.sendsWhenSettled)
+        #expect(store.voice.transcribingSince != nil)
+
+        store.voice.keepInDraft()
+        #expect(!store.voice.sendsWhenSettled)
+        #expect(store.voice.phase == .transcribing)
+
+        await finishGate.open()
+        try await waitUntil("landed in draft") { store.voice.phase == .idle }
+        #expect(store.draft == "Amdahl's law limits parallel speedup.")
+        #expect(store.messages.isEmpty, "keepInDraft prevents auto-sending")
+        #expect(store.voice.transcribingSince == nil)
     }
 
     @Test func volcengineStreamsThenSendsTheWholeRecordingWhenTheStreamFails() async throws {
@@ -690,6 +720,7 @@ private final class FakeLiveTranscriber: VoiceStreamRecognizer {
     var finalText = ""
     var finishError: (any Error)?
     var downloadGate: ScriptedTransportCallGate?
+    var finishGate: ScriptedTransportCallGate?
     private(set) var started: [(locale: String, keywords: [String])] = []
     private(set) var downloads: [String] = []
     private(set) var cancels = 0
@@ -716,6 +747,7 @@ private final class FakeLiveTranscriber: VoiceStreamRecognizer {
     }
 
     func finish() async throws -> String {
+        await finishGate?.waitUntilOpen()
         if let finishError { throw finishError }
         return finalText
     }

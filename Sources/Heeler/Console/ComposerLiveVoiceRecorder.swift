@@ -19,7 +19,8 @@ struct ComposerLiveVoiceRecorder: View {
     /// could not turn it into text.
     let retry: () -> Void
     let openVoiceInputSettings: () -> Void
-    @State private var showsSettlingHint = false
+    @State private var isConfirmingDiscard = false
+    @State private var discardResetTask: Task<Void, Never>? = nil
 
     var body: some View {
         Group {
@@ -39,22 +40,24 @@ struct ComposerLiveVoiceRecorder: View {
                 }
             }
         }
-        .task(id: isSettling) {
-            guard isSettling, !voice.sendsWhenSettled else {
-                showsSettlingHint = false
-                return
-            }
-            showsSettlingHint = false
-            try? await Task.sleep(for: .milliseconds(180))
-            guard !Task.isCancelled else { return }
-            showsSettlingHint = true
+        .onChange(of: voice.phase) { _, newPhase in
+            if case .recording = newPhase { return }
+            resetDiscardConfirmation()
+        }
+        .onDisappear {
+            resetDiscardConfirmation()
         }
     }
 
     private var controls: some View {
         HStack(spacing: 4) {
             HStack(spacing: 8) {
-                if let hint {
+                if canStop {
+                    discardButton
+                }
+                if isSettling {
+                    transcribingStatus
+                } else if let hint {
                     Text(hint)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -69,15 +72,102 @@ struct ComposerLiveVoiceRecorder: View {
                 if voice.isRecording {
                     ComposerRecordingDot()
                 }
-                ComposerVoiceElapsed(voice: voice)
+                if !isSettling {
+                    ComposerVoiceElapsed(voice: voice)
+                }
             }
-            .padding(.horizontal, 12)
+            .padding(.leading, canStop ? 6 : 12)
+            .padding(.trailing, 12)
             .frame(maxWidth: .infinity)
             .frame(height: 36)
             .background(Color(uiColor: .systemBackground).opacity(0.55), in: Capsule())
             stopButton
             sendButton
         }
+    }
+
+    private var discardButton: some View {
+        Button {
+            if requiresDiscardConfirmation && !isConfirmingDiscard {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                isConfirmingDiscard = true
+                discardResetTask?.cancel()
+                discardResetTask = Task {
+                    try? await Task.sleep(for: .seconds(3))
+                    guard !Task.isCancelled else { return }
+                    isConfirmingDiscard = false
+                }
+            } else {
+                resetDiscardConfirmation()
+                voice.cancel()
+            }
+        } label: {
+            if isConfirmingDiscard {
+                Text("Discard?")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 9)
+                    .frame(height: 26)
+                    .background(Color(uiColor: .systemRed), in: Capsule())
+            } else {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 26, height: 26)
+                    .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isConfirmingDiscard ? "Confirm Discard Recording" : "Discard Recording")
+        .accessibilityIdentifier("composer.voice-discard")
+    }
+
+    private var transcribingStatus: some View {
+        let isPolishing = EstateDictationTracker.shared.isAutoPolishing
+        let baseLabel: String =
+            if isPolishing {
+                String(localized: "Polishing…")
+            } else if voice.sendsWhenSettled {
+                String(localized: "Transcribing & sending…")
+            } else {
+                String(localized: "Transcribing to draft…")
+            }
+        return HStack(spacing: 6) {
+            TimelineView(.periodic(from: .now, by: 1)) { timeline in
+                let secs = max(0, Int(timeline.date.timeIntervalSince(voice.transcribingSince ?? timeline.date)))
+                let suffix = secs > 0 ? " \(secs)s" : ""
+                Text(baseLabel + suffix)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if voice.sendsWhenSettled {
+                Button("Draft only") {
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    voice.keepInDraft()
+                }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .buttonBorderShape(.capsule)
+                .controlSize(.mini)
+                .accessibilityIdentifier("composer.voice-keep-draft")
+            }
+        }
+    }
+
+    private var requiresDiscardConfirmation: Bool {
+        if case .recording(let since) = voice.phase {
+            return Date().timeIntervalSince(since) >= 15
+        }
+        return false
+    }
+
+    private func resetDiscardConfirmation() {
+        discardResetTask?.cancel()
+        discardResetTask = nil
+        isConfirmingDiscard = false
     }
 
     private var stopButton: some View {
@@ -122,6 +212,8 @@ struct ComposerLiveVoiceRecorder: View {
         }
         .buttonStyle(AgentComposerSendButtonStyle())
         .disabled(!canSend && !(isSettling && voice.sendsWhenSettled))
+        .allowsHitTesting(canSend)
+        .accessibilityRespondsToUserInteraction(canSend)
         .accessibilityLabel("Send")
         .accessibilityHint("Stops recording and sends the draft with its text")
         .accessibilityIdentifier("composer.voice-send")
@@ -149,11 +241,7 @@ struct ComposerLiveVoiceRecorder: View {
         switch voice.phase {
         case .starting:
             String(localized: "Getting the microphone ready…")
-        case .transcribing:
-            voice.sendsWhenSettled
-                ? String(localized: "Sending once the last words settle")
-                : (showsSettlingHint ? String(localized: "Settling the last words…") : nil)
-        case .idle, .recording, .downloadingModel, .failed:
+        case .idle, .recording, .transcribing, .downloadingModel, .failed:
             nil
         }
     }
